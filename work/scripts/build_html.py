@@ -70,6 +70,13 @@ GUIDE = HUB + "guide/"  # 説明ページ（固定ページ ID 19839「366日誕
 GUIDE_SLIM = {"0429", "0714", "1114", "1218", "0603"}
 
 
+# 商品枠を絞る（2026-12-20 依頼C・全366ページ。翔太さん 11/26 決定）：True のとき、商品カードは「誕生石（月）」の1つと
+# Bizoux（誕生石の専門店）の1行だけ残す。誕生花・守護石・開運アクションのおとも・ラッキーカラーの器・お守りリスト・プレゼントの
+# 商品カードと、ほかの A8 の文字リンク（ベルビーフルール・Pascle・Hariqua・ソウ・エクスペリエンス）は出さない。
+# 文章（花言葉・石の説明・アイテムとプレゼントの説明）と電話占いの箱は残す。--shop-slim で True にする。
+SHOP_SLIM = False
+
+
 def guide_slim(mmdd):
     return GUIDE_SLIM is None or mmdd in GUIDE_SLIM
 
@@ -646,6 +653,8 @@ def best_q(cands):
 
 def pickup(label, name, why, q=None, cls=""):
     """中盤に置く小さなピックアップ（写真・名前・ひとこと・値段・ボタン）。写真が無ければ出さない"""
+    if SHOP_SLIM:
+        return ""
     q = q or name
     ph = photo_link(q)
     if not ph or used(q):
@@ -1105,13 +1114,13 @@ def render(mmdd, mats, texts, ctx, sample=False, updated="2026-10-10"):
     def sw(hexv):
         return f'<span class="fh-b27-mono-sw" style="background:{esc(hexv)}"></span>' if hexv and re.fullmatch(r"#[0-9A-Fa-f]{6}", hexv) else ""
     # 2026-10-22 説明文は、直後に商品が出るときだけ（商品が出ないのに「リンク先は〜」が残らないように）
-    _fl_box = mono_btns(flower_q(re.sub(r"[（(].*", "", flower["flower"]))) if FLOWER_OK else ""
+    _fl_box = mono_btns(flower_q(re.sub(r"[（(].*", "", flower["flower"]))) if FLOWER_OK and not SHOP_SLIM else ""
     _fl_html = (lead_p(LEAD.get("flower")) + _fl_box) if _fl_box else ""
-    _ds_box = mono_stone(e["birthday_stone"]["name"], bd_stone.get("color_hex")) if STONE_OK else ""
+    _ds_box = mono_stone(e["birthday_stone"]["name"], bd_stone.get("color_hex")) if STONE_OK and not SHOP_SLIM else ""
     _ds_html = (lead_p(LEAD.get("stone")) + _ds_box) if _ds_box else ""
-    _a8_fl = "" if _fl_box else a8_line("bellebeaufleur", "誕生花そのものの商品は見つからなかったので、季節の花を贈るなら花ギフトの専門店からどうぞ。", "ベルビーフルールで花ギフトを見る")
+    _a8_fl = "" if _fl_box or SHOP_SLIM else a8_line("bellebeaufleur", "誕生花そのものの商品は見つからなかったので、季節の花を贈るなら花ギフトの専門店からどうぞ。", "ベルビーフルールで花ギフトを見る")
     _a8_bs = a8_line("bizoux", f"{M}月の誕生石をジュエリーで持つなら、誕生石の専門店も見てみてください。", f"Bizoux（ビズー）で{M}月の誕生石を見る")
-    _a8_ds = "" if _ds_box else a8_line("pascle", "天然石のブレスレットを探すなら、パワーストーンの専門店も。石の種類や色から選べます。", "Pascle（パスクル）で天然石を見る")
+    _a8_ds = "" if _ds_box or SHOP_SLIM else a8_line("pascle", "天然石のブレスレットを探すなら、パワーストーンの専門店も。石の種類や色から選べます。", "Pascle（パスクル）で天然石を見る")
     a(f'''<section class="fh-b27-sec" id="b27-mono">
   {h2(3, "mono", f"{md}の誕生花・誕生石・誕生日石・誕生色")}
   <div class="fh-b27-mono">
@@ -1399,18 +1408,20 @@ def render(mmdd, mats, texts, ctx, sample=False, updated="2026-10-10"):
     items = am.get("items") or []
     if items:
         _ord = sorted(range(len(items)), key=lambda i: (0 if GM.photo(items[i].get("name", "")) else 1, i))
-        _box = [i for i in _ord if items[i].get("name") and not used(items[i]["name"])][:3]
-        a('  <div class="fh-b27-shops">')
+        _box = [] if SHOP_SLIM else [i for i in _ord if items[i].get("name") and not used(items[i]["name"])][:3]
+        if _box:
+            a('  <div class="fh-b27-shops">')
         PLAN["items"] = [items[i]["name"] for i in sorted(_box)]
         for i in sorted(_box):
             take(items[i]["name"])
             _ld = (LEAD.get("items") or {}).get(items[i]["name"])
             a("    " + (f'<div class="fh-b27-leadbox">{lead_p(_ld)}' if _ld else "") + shop_box(f"ラッキーアイテム {i + 1}", items[i].get("name", ""), "" if _ld else items[i].get("why", "")) + ("</div>" if _ld else ""))
-        a("  </div>")
+        if _box:
+            a("  </div>")
         _rest = [i for i in range(len(items)) if i not in _box]
         if _rest:
             a('  <ul class="fh-b27-restitems">' + "".join(f'<li><b>{esc(disp_name(items[i].get("name", "")))}</b>：{inline(items[i].get("why", ""))}</li>' for i in _rest) + "</ul>")
-        if _ds_box:  # 2026-10-22 守護石をお守りとして持つ人向け。あとのプレゼントの箱（3つまで）と体験ギフトの枠を残す
+        if _ds_box and not SHOP_SLIM:  # 2026-10-22 守護石をお守りとして持つ人向け。あとのプレゼントの箱（3つまで）と体験ギフトの枠を残す
             a("  " + a8_line("hariqua", f"守護石の{e['birthday_stone']['name']}をお守りとして身につけるなら、パワーストーンの専門店で選ぶ方法もあります。", "Hariqua（ハリックァ）で天然石を見る", cap=11 - min(3, len(fx.get("present") or []))))
     else:
         a("  " + miss_p())
@@ -1430,18 +1441,21 @@ def render(mmdd, mats, texts, ctx, sample=False, updated="2026-10-10"):
     a(f'<section class="fh-b27-sec" id="b27-gift">\n  {h2(15, "gift", f"{md}生まれの人への誕生日プレゼント")}')
     if pres:
         _ord = sorted(range(len(pres)), key=lambda i: (0 if GM.photo(pres[i].get("item", "")) else 1, i))
-        _box = [i for i in _ord if pres[i].get("item") and not used(pres[i]["item"])][:3]
-        a('  <div class="fh-b27-shops fh-b27-gifts">')
+        _box = [] if SHOP_SLIM else [i for i in _ord if pres[i].get("item") and not used(pres[i]["item"])][:3]
+        if _box:
+            a('  <div class="fh-b27-shops fh-b27-gifts">')
         PLAN["gifts"] = [pres[i]["item"] for i in sorted(_box)]
         for i in sorted(_box):
             take(pres[i]["item"])
             _ld = (LEAD.get("gifts") or {}).get(pres[i]["item"])
             a("    " + (f'<div class="fh-b27-leadbox">{lead_p(_ld)}' if _ld else "") + shop_box(f"プレゼント おすすめ {i + 1}", pres[i].get("item", ""), "" if _ld else pres[i].get("why", ""), "fh-b27-gift") + ("</div>" if _ld else ""))
-        a("  </div>")
+        if _box:
+            a("  </div>")
         _rest = [i for i in range(len(pres)) if i not in _box]
         if _rest:
             a('  <ul class="fh-b27-restitems">' + "".join(f'<li><b>{esc(disp_name(pres[i].get("item", "")))}</b>：{inline(pres[i].get("why", ""))}</li>' for i in _rest) + "</ul>")
-        a("  " + a8_line("sowexp", "形の残る物より、一緒に過ごす時間を贈りたい相手には、体験ギフトという選び方もあります。", "ソウ・エクスペリエンスの体験ギフトを見る"))
+        if not SHOP_SLIM:
+            a("  " + a8_line("sowexp", "形の残る物より、一緒に過ごす時間を贈りたい相手には、体験ギフトという選び方もあります。", "ソウ・エクスペリエンスの体験ギフトを見る"))
         am_names = {x.get("name") for x in items}
         dup = [p.get("item") for p in pres if p.get("item") in am_names]
         if dup:
@@ -1638,7 +1652,14 @@ def main():
     ap.add_argument("--sample", action="store_true", help="work/out/sample/ に相対パスで出す")
     ap.add_argument("--text-dir", default=os.path.join(WORK, "text"))
     ap.add_argument("--updated", default=dt.date.today().isoformat())
+    ap.add_argument("--shop-slim", action="store_true", help="商品枠を絞る（誕生石1つ＋Bizoux の1行だけ。2026-12-20 依頼C）")
+    ap.add_argument("--guide-slim-all", action="store_true", help="366日すべて説明ページ方式（GUIDE_SLIM=None と同じ）")
     args = ap.parse_args()
+    global SHOP_SLIM, GUIDE_SLIM
+    if args.shop_slim:
+        SHOP_SLIM = True
+    if args.guide_slim_all:
+        GUIDE_SLIM = None
     mats = json.load(open(os.path.join(DATA, "materials_366.json"), encoding="utf-8"))
     targets = sorted(mats) if args.all else args.mmdd
     if not targets:
